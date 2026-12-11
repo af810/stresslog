@@ -14,11 +14,12 @@ import type { GripStrength } from '../../data/types';
 import { analyze } from '../../domain/contextAnalyzer';
 import { classifyGrip } from '../../domain/gripClassifier';
 import { levelOf, LEVEL_COLOR, type StressLevel } from '../../domain/stressLevel';
-import { suggest } from '../../domain/suggestionEngine';
 import { GRIP_STRENGTH_LABEL, QUICK_TAGS } from '../../strings';
 import { hourFractionOf, startOfDay } from '../../util/dates';
 import { DotTimeline } from '../common/DotTimeline';
 import { StressGauge } from '../common/StressGauge';
+import {PlushAvatar} from '../common/PlushAvatar';
+import {PlushCompanion} from '../common/PlushCompanion';
 
 const GRIP_CAPTURE_DURATION_MS = 3000;
 
@@ -30,6 +31,7 @@ const STATE_MESSAGE: Record<StressLevel, string> = {
 
 export function HomeScreen() {
   const [showDialog, setShowDialog] = useState(false);
+  const {plushPhoto}=useSettings();
 
   const latest = useLiveQuery(() => db.stressReadings.orderBy('timestamp').last(), []);
   const moments = useLiveQuery(
@@ -54,14 +56,13 @@ export function HomeScreen() {
         <div className="card-title self-start">現在のストレスレベル</div>
         {score !== null && latest ? (
           <>
-            <StressGauge score={score} />
+            {plushPhoto?<div className="plush-gauge"><StressGauge score={score} /><PlushCompanion score={score}/></div>:<StressGauge score={score}/>}
             <div className="state-message" style={{ color: LEVEL_COLOR[level] }}>
               {STATE_MESSAGE[level]}
             </div>
-            <div className="muted center-text">{suggest(score, latest.timestamp)}</div>
           </>
         ) : (
-          <div className="loading-text">データを取得中です…（学習中）</div>
+          <>{plushPhoto&&<PlushAvatar/>}<div className="loading-text">計測待ち</div></>
         )}
       </div>
 
@@ -80,7 +81,6 @@ export function HomeScreen() {
       {latestInsight && (
         <div className="card card-secondary">
           <div className="insight-row">
-            <span className="insight-icon">🤖</span>
             <div>
               <div className="card-title">直近のアドバイス</div>
               <div style={{ height: 4 }} />

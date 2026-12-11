@@ -30,6 +30,7 @@
 static const char* SERVICE_UUID            = "f1a70001-8b2c-4e5d-9a6f-0c3b7d2e5a10";
 static const char* CHARACTERISTIC_UUID     = "f1a70002-8b2c-4e5d-9a6f-0c3b7d2e5a10";
 static const char* LED_CHARACTERISTIC_UUID = "f1a70003-8b2c-4e5d-9a6f-0c3b7d2e5a10";
+static const char* COOLDOWN_CHARACTERISTIC_UUID = "f1a70004-8b2c-4e5d-9a6f-0c3b7d2e5a10";
 static const char* DEVICE_NAME             = "StressLog-PS";
 
 static const int PRESSURE_PIN = 34;  // ADC1_CH6。ADC2はBLE/Wi-Fi使用中に使えないため不可
@@ -53,6 +54,10 @@ static unsigned long         lastSampleAt = 0;
 
 // アプリがLED点灯を要求しているか。BLE書き込みコールバックとloop()の両方から触るためvolatile
 static volatile bool stressLedRequested = false;
+static volatile bool cooldownEnabled = true;
+static volatile bool cooldownActive = false;
+static volatile unsigned long lastGripOffAt = 0;
+static bool coolingDown() { return cooldownEnabled && cooldownActive && (unsigned long)(millis() - lastGripOffAt) < 600000UL; }
 
 // 握っていた時間の累積（離してもリセットしない、足し算方式）。
 // GRIP_HOLD_REQUIRED_MSに達したらLEDを消灯し、0に戻す
@@ -73,14 +78,23 @@ class LedCallbacks : public NimBLECharacteristicCallbacks {
     void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& connInfo) override {
         std::string value = characteristic->getValue();
         if (!value.empty()) {
-            stressLedRequested = (value[0] != 0);
-            if (stressLedRequested) {
+            bool nextRequested = (value[0] != 0) && !coolingDown();
+            if (nextRequested && !stressLedRequested) {
                 // 新しいアラートなので、前回までの握り時間の積み上げはリセットする
                 gripHoldAccumMs = 0;
             }
+            stressLedRequested = nextRequested;
+            characteristic->setValue((uint8_t)(stressLedRequested ? 1 : 0));
         }
     }
 } ledCallbacks;
+
+class CooldownCallbacks : public NimBLECharacteristicCallbacks {
+    void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& connInfo) override {
+        std::string value = characteristic->getValue();
+        if (value.size() == 1) { cooldownEnabled = value[0] != 0; if (coolingDown()) { stressLedRequested = false; gripHoldAccumMs = 0; } }
+    }
+} cooldownCallbacks;
 
 /**
  * FSRの生ADC値から荷重[kg]を算出する。
@@ -105,14 +119,17 @@ void sendPressureSample() {
     // 握っている間だけ時間を積算する（離しても積算値はリセットしない＝足し算方式）。
     // 合計がGRIP_HOLD_REQUIRED_MSに達したらLED要求を解除する（消灯は「握って確認した」
     // ことの合図。離してもすぐには再点灯せず、次にアプリが点灯要求を送るまで消灯のまま）
-    if (rawAdc >= GRIP_DETECT_THRESHOLD) {
+    if (stressLedRequested && rawAdc >= GRIP_DETECT_THRESHOLD) {
         gripHoldAccumMs += SAMPLE_INTERVAL_MS;
         if (gripHoldAccumMs >= GRIP_HOLD_REQUIRED_MS) {
             stressLedRequested = false;
+            lastGripOffAt = millis();
+            cooldownActive = true;
             gripHoldAccumMs = 0;  // 次のアラートに備えてリセット
         }
     }
     digitalWrite(LED_PIN, stressLedRequested ? HIGH : LOW);
+    pLedCharacteristic->setValue((uint8_t)(stressLedRequested ? 1 : 0));
 
     // docs/BLE_PRESSURE.md: [uint16 rawAdc LE][float32 forceKg LE] の6バイト
     uint8_t payload[6];
@@ -147,10 +164,13 @@ void setup() {
 
     pLedCharacteristic = pService->createCharacteristic(
         LED_CHARACTERISTIC_UUID,
-        NIMBLE_PROPERTY::WRITE
+        NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::READ
     );
     pLedCharacteristic->setCallbacks(&ledCallbacks);
     pLedCharacteristic->setValue((uint8_t)0);
+    NimBLECharacteristic* cooldown = pService->createCharacteristic(COOLDOWN_CHARACTERISTIC_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE);
+    cooldown->setCallbacks(&cooldownCallbacks);
+    cooldown->setValue((uint8_t)1);
 
     pService->start();
 

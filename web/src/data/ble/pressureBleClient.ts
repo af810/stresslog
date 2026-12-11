@@ -1,7 +1,19 @@
 /// <reference types="web-bluetooth" />
+import {db} from '../db';
+import {getSettings,subscribeSettings} from '../settings';
+import {LedGripPolicy} from '../../domain/ledGripPolicy';
+import { isDemo } from '../../demo/mode';
+const COOLDOWN_KEY='stresslog.ledGripCooldownUntil';
+function savedDeadline(){try{const n=Number(localStorage.getItem(COOLDOWN_KEY));return Number.isFinite(n)&&n>Date.now()&&n<=Date.now()+600000?n:0;}catch{return 0;}}
+const ledPolicy=new LedGripPolicy(savedDeadline());
+let desiredLed=false,lastGripId:number|undefined;
+let writes=Promise.resolve();
+let cooldownCharacteristic:BluetoothRemoteGATTCharacteristic|null=null;
+subscribeSettings(()=>{if(cooldownCharacteristic)void cooldownCharacteristic.writeValue(Uint8Array.of(getSettings().ledGripCooldownEnabled?1:0)).catch(()=>{});void setStressLed(desiredLed);});
 import {
   DEVICE_NAME,
   LED_CHARACTERISTIC_UUID,
+  LED_COOLDOWN_CHARACTERISTIC_UUID,
   parsePressureSample,
   PRESSURE_CHARACTERISTIC_UUID,
   PRESSURE_SERVICE_UUID,
@@ -64,6 +76,13 @@ function onCharacteristicValueChanged(event: Event) {
   const target = event.target as BluetoothRemoteGATTCharacteristic;
   const sample = parsePressureSample(target.value ?? undefined);
   if (!sample) return;
+  const action=ledPolicy.pressure(sample.rawAdc,sample.timestamp);
+  if(action.grip)void db.gripEvents.add({timestamp:sample.timestamp,rawAdc:sample.rawAdc,ledAcknowledged:false}).then(id=>{lastGripId=id;}).catch(()=>{});
+  if(action.acknowledged){
+    try{localStorage.setItem(COOLDOWN_KEY,String(ledPolicy.until));}catch{/* In-memory suppression still applies. */}
+    if(lastGripId!==undefined)void db.gripEvents.update(lastGripId,{ledAcknowledged:true}).catch(()=>{});
+    writes=writes.then(async()=>{try{await ledCharacteristic?.writeValue(Uint8Array.of(0));}catch{/* Retry on the next demand. */}});
+  }
   const recent = [...snapshot.recentRawAdc, sample.rawAdc];
   if (recent.length > MAX_RECENT_SAMPLES) recent.splice(0, recent.length - MAX_RECENT_SAMPLES);
   emit({ latestSample: sample, recentRawAdc: recent });
@@ -75,6 +94,8 @@ function onGattDisconnected() {
 }
 
 function cleanup() {
+  ledPolicy.disconnect();
+  cooldownCharacteristic=null;
   if (characteristic) {
     characteristic.removeEventListener('characteristicvaluechanged', onCharacteristicValueChanged);
     characteristic = null;
@@ -87,6 +108,10 @@ function cleanup() {
 
 /** デバイス選択ダイアログを出して接続し、notify購読を開始する */
 export async function connectPressureSensor(): Promise<void> {
+  if (isDemo) {
+    emit({ connectionState: { status: 'error', message: 'テスト中は実機へ接続しません。「握りを記録」を使ってください。' } });
+    return;
+  }
   if (!bluetoothSupported()) {
     emit({ connectionState: { status: 'unsupported' } });
     return;
@@ -114,9 +139,11 @@ export async function connectPressureSensor(): Promise<void> {
     try {
       // 開発用の仮想ペリフェラル(Bumble)にはLED Characteristicがないため取得失敗を許容する
       ledCharacteristic = await service.getCharacteristic(LED_CHARACTERISTIC_UUID);
+      await ledCharacteristic.writeValue(Uint8Array.of(0));
     } catch {
       ledCharacteristic = null;
     }
+    try{cooldownCharacteristic=await service.getCharacteristic(LED_COOLDOWN_CHARACTERISTIC_UUID);await cooldownCharacteristic.writeValue(Uint8Array.of(getSettings().ledGripCooldownEnabled?1:0));}catch{cooldownCharacteristic=null;}
 
     emit({
       connectionState: { status: 'connected', deviceName: chosen.name ?? null },
@@ -166,12 +193,15 @@ export function captureGripAverage(durationMs: number): Promise<number | null> {
  * ペリフェラル（開発用の仮想ペリフェラルなど）に対しては何もしない
  */
 export async function setStressLed(on: boolean): Promise<void> {
-  if (!ledCharacteristic) return;
-  try {
-    await ledCharacteristic.writeValue(Uint8Array.of(on ? 1 : 0));
-  } catch {
-    // BLE切断直後などの書き込み失敗は次回サンプリング時の再送に任せて無視する
-  }
+  desiredLed=on;
+  writes=writes.then(async()=>{
+    if(!ledCharacteristic)return;
+    if(ledPolicy.lit&&ledPolicy.heldMs>0&&ledCharacteristic.properties.read){try{if((await ledCharacteristic.readValue()).getUint8(0)===0){ledPolicy.acknowledge(Date.now());try{localStorage.setItem(COOLDOWN_KEY,String(ledPolicy.until));}catch{/* Retain in memory. */}if(lastGripId!==undefined)void db.gripEvents.update(lastGripId,{ledAcknowledged:true}).catch(()=>{});}}catch{/* A failed read cannot confirm acknowledgement. */}}
+    const allowed=desiredLed&&ledPolicy.allowed(getSettings().ledGripCooldownEnabled,Date.now());
+    if(allowed===ledPolicy.lit)return;
+    try{await ledCharacteristic.writeValue(Uint8Array.of(allowed?1:0));const actual=allowed&&ledCharacteristic.properties.read?(await ledCharacteristic.readValue()).getUint8(0)!==0:allowed;ledPolicy.commanded(actual);}catch{/* Preserve the last successful state and retry. */}
+  });
+  await writes;
 }
 
 export function disconnectPressureSensor() {

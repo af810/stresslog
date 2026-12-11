@@ -9,8 +9,11 @@ import { SensorScreen } from './ui/sensor/SensorScreen';
 import { SettingsScreen } from './ui/settings/SettingsScreen';
 import { PrvScreen } from './ui/analysis/PrvScreen';
 import { LiveScreen } from './ui/analysis/LiveScreen';
+import { isDemo } from './demo/mode';
+import { DemoControls } from './demo/DemoControls';
 
 const TAB_ORDER: TabRoute[] = ['live', 'hrv', 'home', 'records', 'analysis', 'advice', 'settings', 'sensor'];
+const demoTabs: TabRoute[] = ['home', 'records', 'analysis', 'advice', 'settings'];
 
 const TAB_ICONS: Record<TabRoute, ReactElement> = {
   live: <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M5 11h4l2-5 3 12 2-5h3v2h-2l-4 7-3-11-1 2H5z"/></svg>,
@@ -50,6 +53,7 @@ const TAB_ICONS: Record<TabRoute, ReactElement> = {
 function initialTab(): TabRoute {
   // "?tab=analysis" のように初期タブを指定できる（ブックマーク・動作確認用）
   const param = new URLSearchParams(window.location.search).get('tab');
+  if (isDemo) return demoTabs.includes(param as TabRoute) ? param as TabRoute : 'home';
   return param !== null && param in TAB_LABELS ? (param as TabRoute) : 'live';
 }
 
@@ -60,7 +64,8 @@ export default function App() {
   return (
     <div className="app">
       <div className="app-content">
-        {tab !== 'hrv' && tab !== 'live' && <div style={{padding:12,background:'#fff2cf'}}>旧画面の0〜100点はモックによるデモ値です。実測解析は「自動計測」「実測PRV」を開いてください。</div>}
+        {isDemo && <DemoControls />}
+        {!isDemo && tab !== 'hrv' && tab !== 'live' && <div style={{padding:12,background:'#fff2cf'}}>旧画面の0〜100点はモックによるデモ値です。実測解析は「自動計測」「実測PRV」を開いてください。</div>}
         {tab === 'live' && <LiveScreen />}
         {tab === 'hrv' && <PrvScreen />}
         {tab === 'home' && <HomeScreen />}
@@ -73,7 +78,7 @@ export default function App() {
 
       <nav className="bottom-nav">
         <div className="nav-brand">StressLog</div>
-        {TAB_ORDER.map((route) => (
+        {(isDemo ? demoTabs : TAB_ORDER).map((route) => (
           <button
             key={route}
             className={`nav-item${tab === route ? ' selected' : ''}`}

@@ -84,7 +84,7 @@ export function LiveScreen() {
     const url=URL.createObjectURL(new Blob([JSON.stringify({createdAt:Date.now(),baseline,labels:readLabels()},null,2)],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;link.download='stresslog-legacy-subjective-records.json';link.click();URL.revokeObjectURL(url);
   }
-  return <div className="screen live-screen"><header className="live-heading"><p className="live-eyebrow">StressLog · Pixel Watch</p><h2>時計から自動計測</h2><p>時計の客観データだけから、ストレスに関連する身体の反応を試算します。</p></header>
+  return <div className="screen live-screen"><header className="live-heading"><h2>時計から自動計測</h2></header>
     <div className="card connection-card"><div className="live-card-heading"><h3>時計の状態</h3>
       <span className={data?.connected && age<15?'live-badge live-badge-good':'live-badge'}>{data?.connected && age<15?'接続中':'接続待ち'}</span></div>
       {error && <p role="alert">{error}</p>}
@@ -93,8 +93,7 @@ export function LiveScreen() {
         <div><dt>計測データ</dt><dd>{data?.windowSeconds.toFixed(0)??0}<small> 秒</small></dd></div>
         <div><dt>最新の受信</dt><dd className="live-received">{lastReceivedText}</dd></div>
       </dl>
-      <p className="live-hint">連続計測は電池を消費します。短時間だけ確認するときは、時計の「7分計測して自動停止」も使えます（時計アプリ v0.5.0以降）。</p>
-      <details open={!data?.connected}><summary>接続と計測の手順</summary>
+      <details><summary>接続と計測の手順</summary>
       <p>最初の1回だけPCの「時計の自動計測を設定」を実行し、時計で連続計測または7分計測を開始します。旧版では「自動計測を開始」を押します。</p>
       <p>PCと時計を同じWi-Fiにつなぎ、PCを起動したまま使います。汎用モデルの初回推定は約1分から1分30秒が目安です。個人基準や体感入力は不要です。欠測がある場合は追加の計測を待ちます。</p>
       <p>{data?.model||'時計未接続'} / PPG {data?.sampleCount??0}件 / 送信側の破棄 {data?.droppedEvents??0}件</p>
@@ -125,9 +124,9 @@ export function LiveScreen() {
       {calibrating && <><p>取得中 {Math.floor((now-calibrationStart)/1000)}秒 / 最低150秒。品質条件を満たすと自動保存します。</p><button onClick={()=>setCalibrating(false)}>基準の取得を中止</button></>}
       <p>保存済み {baseline.filter(e=>e.key===key).length}日 / 今回の比較に使える過去基準 {comparison?.days??0}日</p>
     </details>
-    <div className="card"><h3>測定データの保存</h3><p>直近の推定値をこのPCに保存します。保存データを利用者の学習や個人基準には使いません。主観の入力は不要です。外部サービスへ自動送信しません。</p>
+    <details className="card"><summary>保存データについて</summary><p>推定値はこのPCに保存します。外部には自動送信しません。</p>
       <details><summary>以前の個人基準（汎用モデルでは使用しません）</summary><button className="btn outlined" onClick={exportCalibration}>以前の個人基準を書き出す</button></details>
       <details><summary>以前の体感記録（現在の推定には使用しません）</summary><p>以前の体感記録{labels.length}件と原波形は保持しています。今の数値の計算には使用しません。</p><button className="btn outlined" onClick={exportLegacy}>以前の体感記録を書き出す</button></details>
-    </div>
+    </details>
   </div>;
 }

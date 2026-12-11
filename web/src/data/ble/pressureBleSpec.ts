@@ -5,6 +5,7 @@ export const PRESSURE_SERVICE_UUID = 'f1a70001-8b2c-4e5d-9a6f-0c3b7d2e5a10';
 export const PRESSURE_CHARACTERISTIC_UUID = 'f1a70002-8b2c-4e5d-9a6f-0c3b7d2e5a10';
 /** ストレスLED(GPIO22)制御。1バイト書き込み: 0x01=点灯要求, 0x00=消灯要求 */
 export const LED_CHARACTERISTIC_UUID = 'f1a70003-8b2c-4e5d-9a6f-0c3b7d2e5a10';
+export const LED_COOLDOWN_CHARACTERISTIC_UUID = 'f1a70004-8b2c-4e5d-9a6f-0c3b7d2e5a10';
 export const DEVICE_NAME = 'StressLog-PS';
 
 export interface PressureSample {

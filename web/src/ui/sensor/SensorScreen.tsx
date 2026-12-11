@@ -79,8 +79,7 @@ export function SensorScreen() {
       </button>
 
       <p className="muted footnote">
-        「デバイスに接続」を押すとブラウザのデバイス選択ダイアログが開きます。
-        ESP32（StressLog-PS）の電源が入っていることを確認してください。
+        ESP32（StressLog-PS）の電源を入れて接続してください。
       </p>
     </div>
   );

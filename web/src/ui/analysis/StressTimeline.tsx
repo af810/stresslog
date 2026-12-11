@@ -49,8 +49,8 @@ export function StressTimeline(){
       <text x="44" y="193" fontSize="12" fill="currentColor">{time(start)}</text><text x="784" y="193" textAnchor="end" fontSize="12" fill="currentColor">{time(end)}</text>
     </svg>
     <p>{all.length?history?.day+' · '+all.length+'件を保存。最終記録 '+time(end):'この方式の記録はまだありません。計測データが届くとグラフが始まります。'}</p>
-    <p className="live-hint">{legacy?'以前の値には運動・回復の除外判定がありません。身体反応の参考値として表示します。':'緑：ストレス推定値。運動・体動の影響が疑われる間とその後2分は表示を保留します。橙：運動などでも上がる身体反応の参考値。CSVの保留区間はストレス値が空欄になり、参考値と判定は残ります。'}</p>
-    <p className="live-hint">直近60秒から推定し、約15秒以上の間隔でPCへ自動保存します。ブラウザを閉じてもPC受信機が動いていれば保存を続けます。PCのスリープ・通信切断中は記録できません。値は心理的ストレスの絶対量ではありません。</p>
+    <p className="live-hint">{legacy?'以前の記録：身体反応の参考値':'緑：ストレス推定値 ／ 橙：身体反応の参考値'}</p>
+    <details><summary>グラフと保存について</summary><p>運動・回復中はストレス推定を保留します。欠測・保留区間は線をつなぎません。約15秒以上の間隔でPCへ保存し、CSVの保留区間は空欄になります。PCのスリープ・通信切断中は保存できません。</p></details>
     {(error||history?.error)&&<p role="alert">{error||history?.error}</p>}
   </section>;
 }

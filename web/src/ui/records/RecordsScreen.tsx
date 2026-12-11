@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import {db} from '../../data/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getMomentsInRange, getReadingsInRange } from '../../data/stressRepository';
 import type { StressMoment } from '../../data/types';
@@ -39,8 +40,10 @@ export function RecordsScreen({ onOpenMoment }: { onOpenMoment: (id: number) => 
       selectedDayStart - SPARKLINE_WINDOW_MS,
       dayEnd + SPARKLINE_WINDOW_MS,
     );
+    const grips=await db.gripEvents.where('timestamp').between(selectedDayStart-300000,dayEnd+300000,true,true).toArray();
     return moments.map((moment) => ({
       moment,
+      gripCount:grips.filter(g=>Math.abs(g.timestamp-moment.timestamp)<=300000).length,
       sparklineScores: dayReadings
         .filter(
           (r) =>
@@ -77,7 +80,7 @@ export function RecordsScreen({ onOpenMoment }: { onOpenMoment: (id: number) => 
         <div className="empty-state">この日の記録はありません</div>
       )}
 
-      {(items ?? []).map(({ moment, sparklineScores, causeText }) => {
+      {(items ?? []).map(({ moment, gripCount, sparklineScores, causeText }) => {
         const level = levelOf(moment.stressScore);
         return (
           <button
@@ -95,6 +98,7 @@ export function RecordsScreen({ onOpenMoment }: { onOpenMoment: (id: number) => 
                 )}
               </span>
               <span className="muted record-cause">{causeText}</span>
+              <span className="record-grip">{gripCount>0?`🤲 握り動作あり（前後5分・${gripCount}回検出）`:moment.gripped===true?'🤲 握り動作あり（記録時）':moment.gripped===false?'握り動作なし（記録時の入力）':'握り情報なし（未取得・旧記録を含む）'}</span>
             </span>
             {sparklineScores.length >= 2 && <Sparkline scores={sparklineScores} level={level} />}
           </button>

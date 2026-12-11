@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import {PlushPhotoSetting} from './PlushPhotoSetting';
+import {setLedGripCooldownEnabled} from '../../data/settings';
 import {
   setGripThresholds,
   setNotificationsEnabled,
@@ -11,6 +13,7 @@ import {
   requestNotificationPermission,
 } from '../../work/notifier';
 import { runSamplingTick } from '../../work/samplingLoop';
+import { isDemo } from '../../demo/mode';
 
 const INTERVAL_MIN = 1;
 const INTERVAL_MAX = 120;
@@ -21,6 +24,7 @@ export function SettingsScreen() {
   const [sampling, setSampling] = useState(false);
 
   const toggleNotifications = async (enabled: boolean) => {
+    if (isDemo) { setNotificationsEnabled(enabled); return; }
     if (enabled) {
       const granted = await requestNotificationPermission();
       setPermission(notificationPermission());
@@ -48,10 +52,26 @@ export function SettingsScreen() {
   return (
     <div className="screen settings">
       <h2 className="section-title">設定</h2>
+      <PlushPhotoSetting/>
+      <div className="card">
+        <div className="row-between">
+          <label className="card-title" htmlFor="led-grip-cooldown">LEDの再点灯を10分待つ</label>
+          <label className="switch">
+            <input
+              id="led-grip-cooldown"
+              type="checkbox"
+              role="switch"
+              checked={settings.ledGripCooldownEnabled}
+              onChange={(e) => setLedGripCooldownEnabled(e.target.checked)}
+            />
+            <span className="switch-track" aria-hidden="true" />
+          </label>
+        </div>
+        <p className="muted">握って消灯した後に待機</p>
+      </div>
 
       <div className="card">
         <div className="card-title">通知の閾値: {settings.stressThreshold}</div>
-        <div className="muted">この値を超えるとストレスアラートが通知されます</div>
         <input
           type="range"
           min={30}
@@ -89,16 +109,17 @@ export function SettingsScreen() {
       <div className="card">
         <div className="row-between">
           <div>
-            <div className="card-title">通知</div>
-            <div className="muted">閾値を超えたときにブラウザ通知でお知らせします</div>
+            <label className="card-title" htmlFor="notifications-enabled">通知</label>
           </div>
           <label className="switch">
             <input
+              id="notifications-enabled"
               type="checkbox"
+              role="switch"
               checked={settings.notificationsEnabled}
               onChange={(e) => void toggleNotifications(e.target.checked)}
             />
-            <span className="switch-track" />
+            <span className="switch-track" aria-hidden="true" />
           </label>
         </div>
         {settings.notificationsEnabled && permission === 'denied' && (
@@ -114,7 +135,7 @@ export function SettingsScreen() {
       <div className="card">
         <div className="card-title">握り強さのしきい値（rawAdc）</div>
         <div className="muted">
-          Graspeeを握った強さの判定ライン。FSRセンサーは個体差があるため、実測しながら調整してください。
+          握りの強さに合わせて調整してください。
         </div>
         <div style={{ height: 8 }} />
         <label className="muted" htmlFor="grip-medium">
@@ -150,18 +171,16 @@ export function SettingsScreen() {
         />
       </div>
 
-      <div className="card">
-        <div className="card-title">動作確認</div>
-        <div className="muted">今すぐ1回サンプリングして記録します（開発用）</div>
+      <details className="card">
+        <summary>開発用の動作確認</summary>
         <div style={{ height: 8 }} />
         <button className="btn outlined" onClick={() => void sampleNow()} disabled={sampling}>
           {sampling ? '取得中…' : '今すぐサンプル'}
         </button>
-      </div>
+      </details>
 
       <p className="muted footnote">
-        データ源: モック（開発用）。データはこのブラウザ内（IndexedDB）にのみ保存されます。
-        タブを閉じている間はサンプリングが停止します（Webの仕様）。
+        {isDemo ? 'テスト中は通知や実機のLEDは作動しません。' : '通知・サンプリング設定は開発用のデモです。'}
       </p>
     </div>
   );

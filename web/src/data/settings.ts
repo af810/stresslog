@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from 'react';
+import { appScope } from '../demo/mode';
 
 // Android版 SettingsRepository (DataStore) の移植。localStorage + 購読可能なミニストア
 
 export interface AppSettings {
+  plushPhoto: string | null;
+  ledGripCooldownEnabled: boolean;
   stressThreshold: number;
   samplingIntervalMinutes: number;
   notificationsEnabled: boolean;
@@ -15,6 +18,8 @@ export interface AppSettings {
 
 // FSR未配線・未校正のため暫定値。実測しながら設定画面から調整する前提
 const DEFAULTS: AppSettings = {
+  plushPhoto: null,
+  ledGripCooldownEnabled: true,
   stressThreshold: 70,
   samplingIntervalMinutes: 15,
   notificationsEnabled: true,
@@ -23,7 +28,7 @@ const DEFAULTS: AppSettings = {
   gripThresholdLarge: 3000,
 };
 
-const STORAGE_KEY = 'stresslog_settings';
+const STORAGE_KEY = appScope.settings;
 
 function load(): AppSettings {
   try {
@@ -39,8 +44,8 @@ let current: AppSettings = load();
 const listeners = new Set<() => void>();
 
 function save(next: AppSettings) {
-  current = next;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  current = next;
   listeners.forEach((l) => l());
 }
 
@@ -56,6 +61,9 @@ export function subscribeSettings(listener: () => void): () => void {
 export function setThreshold(value: number) {
   save({ ...current, stressThreshold: value });
 }
+
+export function setPlushPhoto(photo: string | null) { save({ ...current, plushPhoto: photo }); }
+export function setLedGripCooldownEnabled(enabled: boolean) { save({ ...current, ledGripCooldownEnabled: enabled }); }
 
 export function setSamplingInterval(minutes: number) {
   save({ ...current, samplingIntervalMinutes: minutes });

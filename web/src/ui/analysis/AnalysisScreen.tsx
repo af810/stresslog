@@ -66,12 +66,12 @@ function buildMonthCells(
 }
 
 export function AnalysisScreen() {
-  const [period, setPeriod] = useState<AnalysisPeriod>('WEEK');
+  const [period, setPeriod] = useState<AnalysisPeriod>('DAY');
 
   const state = useLiveQuery(async () => {
     const now = Date.now();
     const from =
-      period === 'DAY' ? startOfDay(now) : period === 'WEEK' ? daysAgo(7) : daysAgo(30);
+      period === 'DAY' ? startOfDay(now) : period === 'WEEK' ? shiftDay(startOfDay(now), -6) : daysAgo(30);
 
     const readings = await getReadingsInRange(from, Number.MAX_SAFE_INTEGER);
     const moments = await getMomentsInRange(from, Number.MAX_SAFE_INTEGER);
@@ -118,6 +118,7 @@ export function AnalysisScreen() {
           <button
             key={p}
             className={`segmented-item${period === p ? ' selected' : ''}`}
+            aria-pressed={period === p}
             onClick={() => setPeriod(p)}
           >
             {label}

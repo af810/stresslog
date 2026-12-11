@@ -21,7 +21,6 @@ export function AdviceScreen() {
       {insights.map((insight, i) => (
         <div key={i} className="card card-secondary">
           <div className="insight-row">
-            <span className="insight-icon">🤖</span>
             <div>{insight.message}</div>
           </div>
         </div>
